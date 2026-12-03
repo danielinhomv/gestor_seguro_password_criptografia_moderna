@@ -4,8 +4,8 @@ import json
 import tempfile
 from pathlib import Path
 
-from gestor import (FileStorage, IntegrityError, KdfParams, Vault, decrypt, derive_master_key,
-                    derive_subkeys, encrypt, generate_salt)
+from gestor import (FileStorage, IntegrityError, InvalidPasswordError, KdfParams, Vault,
+                    decrypt, derive_master_key, derive_subkeys, encrypt, generate_salt)
 
 print("=== 1. Primitivas ===")
 salt = generate_salt()
@@ -13,7 +13,7 @@ params = KdfParams(algorithm="argon2id", salt=salt)
 master = derive_master_key("contraseña maestra", params)
 enc_key, mac_key = derive_subkeys(master, b"demo")
 print("sal          :", salt.hex())
-print("clave maestra:", master.hex(), "(solo existe en RAM)")
+print("clave maestra derivada:", len(master), "bytes (valor no mostrado)")
 
 blob = encrypt(enc_key, mac_key, b"mi secreto", associated_data=b"entrada-1")
 print("blob         :", blob.hex())
@@ -39,5 +39,5 @@ with Vault.open(FileStorage(path), "Contraseña-Maestra-2026") as v:
 
 try:
     Vault.open(FileStorage(path), "contraseña-equivocada")
-except Exception as e:
+except InvalidPasswordError as e:
     print("Contraseña incorrecta ->", type(e).__name__, ":", e)

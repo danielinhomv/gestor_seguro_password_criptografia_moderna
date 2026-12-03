@@ -1,325 +1,132 @@
-# 🔐 Gestor Seguro de Contraseñas
+# Gestor Seguro de Contraseñas
 
-[![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org/downloads/)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Security](https://img.shields.io/badge/Security-AES--256--CBC%20%2B%20Argon2id-red.svg)](CUMPLIMIENTO_REQUISITOS.md)
+Gestor local de contraseñas con interfaz gráfica. Protege las entradas con una contraseña maestra y criptografía autenticada. El proyecto implementa KDF adaptativas (Argon2id y PBKDF2-HMAC-SHA256), AES-256-CBC, HMAC-SHA256 y cifrado de sobre (*envelope encryption*).
 
-**Gestor de contraseñas de conocimiento cero con criptografía moderna:**  
-KDF adaptativas (Argon2id/PBKDF2) + AES-256-CBC + HMAC-SHA256 + Envelope Encryption
+> Proyecto académico. No ha sido auditado para uso en producción.
 
----
+## Requisitos
 
-## ✨ Características
+- Windows (los comandos de esta guía usan PowerShell).
+- Python 3.10 o posterior.
+- Acceso a Internet para instalar las dependencias.
 
-- 🔒 **Cifrado robusto:** AES-256-CBC + HMAC-SHA256 (Encrypt-then-MAC)
-- 🔑 **KDF adaptativas:** Argon2id (por defecto) o PBKDF2-HMAC-SHA256
-- 🧂 **Sal criptográfica:** 128 bits únicos por bóveda
-- 🗄️ **Envelope encryption:** Cambio rápido de contraseña maestra
-- 🔐 **Conocimiento cero:** Almacenamiento solo ve datos cifrados
-- 🎨 **Interfaz gráfica moderna:** GUI completa con Tkinter
-- ⌨️ **CLI completa:** Comandos para automatización
-- 🧪 **Suite de pruebas:** pytest con cobertura completa
-- 📚 **Documentación extensiva:** Guías educativas y técnicas
+## Instalación y ejecución
 
----
-
-# Gestor Seguro de Contraseñas — KDF + Almacenamiento de Conocimiento Cero
-
-## Estructura
-
-```
-gestor-seguro/
-├── gestor/
-│   ├── kdf.py        # Sal (CSPRNG), Argon2id / PBKDF2-HMAC-SHA256, HKDF para subclaves
-│   ├── cipher.py     # AES-256-CBC + PKCS#7 + HMAC-SHA256 (Encrypt-then-MAC)
-│   ├── vault.py      # Bóveda: jerarquía de claves, entradas, cambio de contraseña maestra
-│   ├── storage.py    # Backends (archivo local atómico / memoria / extensible a remoto)
-│   ├── errors.py     # Excepciones con mensajes genéricos (sin oráculos)
-│   └── cli.py        # Línea de comandos
-├── tests/            # test_kdf.py, test_cipher.py, test_vault.py (pytest)
-├── ejemplo.py        # Demostración del flujo completo
-└── requirements.txt
-```
-
-## Uso
+Desde una terminal abierta en la carpeta del proyecto:
 
 ```powershell
-python -m venv .venv; .\.venv\Scripts\pip install -r requirements.txt
-.\.venv\Scripts\python -m pytest -v      # pruebas
-.\.venv\Scripts\python ejemplo.py        # demostración
-.\.venv\Scripts\python -m gestor.cli init
-.\.venv\Scripts\python -m gestor.cli add github.com gladys --generate 24
-.\.venv\Scripts\python -m gestor.cli get github
-```
-
-## Diseño criptográfico
-
-```
-contraseña maestra ─ NFKC ─┐
-sal aleatoria 128 bits ────┴─> Argon2id (t=3, m=64 MiB, p=4)  |  PBKDF2-SHA256 (600 000 it.)
-                                  └─> clave maestra (256 bits, solo en RAM)
-                                        └─> HKDF-SHA256 ─> KEK_aes ‖ KEK_hmac
-                                              └─ envuelve (EtM) ─> DEK aleatoria (256+256 bits)
-                                                                      └─ cifra (EtM) ─> cada entrada
-```
-
-| Decisión | Motivo |
-|---|---|
-| Argon2id por defecto | Resistente a GPU/ASIC (memory-hard); PBKDF2 como alternativa compatible con FIPS |
-| Sal única de 16 B por bóveda, renovada al cambiar la contraseña | Impide tablas precalculadas y que dos usuarios con la misma contraseña obtengan la misma clave |
-| HKDF para separar claves AES y HMAC | Nunca reutilizar la misma clave para dos primitivas |
-| IV aleatorio por cifrado | CBC exige IV impredecible |
-| **Encrypt-then-MAC**, HMAC verificado con `compare_digest` **antes** de descifrar | Elimina el padding oracle; cualquier bit alterado → mismo error genérico |
-| El HMAC cubre versión ‖ len(AD) ‖ AD ‖ IV ‖ ciphertext | Autentica todo; el prefijo de longitud evita ambigüedades |
-| AD = `vault_id \| entry_id` | No se puede mover un ciphertext a otra entrada u otra bóveda |
-| AD del envoltorio = cabecera (id + parámetros KDF) | Manipular parámetros → la bóveda no abre; además se exigen mínimos |
-| Envelope encryption (DEK) | Cambiar la contraseña maestra no re-cifra todas las entradas |
-| No se guarda ningún hash de la contraseña | La verificación es el propio HMAC del envoltorio: el almacén no tiene nada que atacar salvo la KDF |
-
-**Conocimiento cero:** el almacenamiento solo recibe parámetros públicos, la DEK envuelta y blobs
-cifrados (incluidos nombres de sitio y usuario). Todo el cifrado y descifrado ocurre en el cliente,
-así que `StorageBackend` puede ser un servidor remoto sin cambiar nada.
-
-## Limitaciones conocidas (para producción)
-
-- **Rollback/borrado:** un servidor malicioso podría devolver una versión antigua de la bóveda o
-  eliminar entradas enteras. Se mitiga con un MAC sobre el índice de entradas + un contador de
-  versión verificado por el cliente.
-- **Memoria:** en Python no se puede borrar de forma fiable una clave de la RAM (`bytes` es inmutable).
-- **AES-CBC + HMAC** se usa porque lo exige la especificación; en un diseño nuevo, un AEAD
-  (AES-256-GCM o XChaCha20-Poly1305) es más sencillo y menos propenso a errores.
-- Los metadatos visibles son el número de entradas y el tamaño aproximado de cada una.
-
-
----
-
-## 🚀 Inicio Rápido
-
-### Instalación
-
-```powershell
-# Clonar repositorio
-git clone https://github.com/TU_USUARIO/gestor-seguro.git
-cd gestor-seguro
-
-# Crear entorno virtual e instalar dependencias
+# Crear un entorno virtual e instalar las dependencias
 python -m venv .venv
-.\.venv\Scripts\activate
-pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-### Uso con Interfaz Gráfica (Recomendado)
+Iniciar la interfaz gráfica:
 
 ```powershell
-# Opción 1: Script de inicio
-.\INICIAR_GUI.bat
-
-# Opción 2: Comando directo
-python main_gui.py
+.\.venv\Scripts\python.exe main_gui.py
 ```
 
-### Uso con CLI
+También se puede ejecutar `INICIAR_GUI.bat` con doble clic **después** de crear `.venv` e instalar las dependencias. El archivo BAT es un lanzador opcional; no crea el entorno virtual ni instala paquetes.
+
+Otros comandos útiles:
 
 ```powershell
-# Crear bóveda
-python -m gestor.cli init
+# Ejecutar las pruebas automatizadas
+.\.venv\Scripts\python.exe -m pytest -v
 
-# Añadir contraseña con generador automático
-python -m gestor.cli add github.com usuario --generate 24
+# Ejecutar la demostración de consola
+.\.venv\Scripts\python.exe ejemplo.py
 
-# Buscar contraseña
-python -m gestor.cli get github
-
-# Listar todas
-python -m gestor.cli list
-
-# Cambiar contraseña maestra
-python -m gestor.cli passwd
+# Alternativa para iniciar la interfaz como módulo
+.\.venv\Scripts\python.exe -m gestor.gui
 ```
 
----
+El manual con el flujo de uso de la interfaz está en [Manual_de_Usuario.md](Manual_de_Usuario.md).
 
-## 📚 Documentación
+## Arquitectura del proyecto
 
-| Documento | Descripción |
-|-----------|-------------|
-| [**GUIA_ESTUDIO.md**](GUIA_ESTUDIO.md) | 📖 Guía completa de aprendizaje con ejemplos |
-| [**INSTRUCCIONES_GUI.md**](INSTRUCCIONES_GUI.md) | 🎨 Manual de uso de la interfaz gráfica |
-| [**PASOS_EJECUTAR_GUI.md**](PASOS_EJECUTAR_GUI.md) | 🧪 14 tests para verificar funcionamiento |
-| [**CUMPLIMIENTO_REQUISITOS.md**](CUMPLIMIENTO_REQUISITOS.md) | ✅ Verificación de requisitos del proyecto |
-| [**QUE_PASA_AL_CAMBIAR_PASSWORD.md**](QUE_PASA_AL_CAMBIAR_PASSWORD.md) | 🔑 Explicación de envelope encryption |
+| Archivo o carpeta | Responsabilidad |
+|---|---|
+| `gestor/kdf.py` | Genera sales, deriva la clave maestra mediante Argon2id o PBKDF2 y deriva subclaves con HKDF. |
+| `gestor/cipher.py` | Cifra y descifra con AES-256-CBC y autentica los datos con HMAC-SHA256. |
+| `gestor/vault.py` | Coordina la bóveda, sus claves y las operaciones sobre entradas. |
+| `gestor/storage.py` | Almacenamiento local mediante escritura atómica y backend en memoria para pruebas. |
+| `gestor/errors.py` | Excepciones del proyecto. |
+| `gestor/gui.py`, `main_gui.py` | Interfaz Tkinter y punto de entrada de la aplicación. |
+| `tests/` | Pruebas automatizadas de KDF, cifrado y bóveda. |
+| `ejemplo.py` | Demostración del flujo de uso. |
 
----
+El almacenamiento recibe los datos serializados de la bóveda ya cifrados. `StorageBackend` permite añadir otros backends, pero este proyecto incluye almacenamiento local y en memoria; no incluye un servicio remoto.
 
-## 🔐 Seguridad
+## Modelo criptográfico
 
-### Decisiones Criptográficas
-
-| Componente | Implementación | Justificación |
-|------------|----------------|---------------|
-| **KDF** | Argon2id (t=3, m=64MiB, p=4) | Resistente a GPU/ASIC (memory-hard) |
-| **Alternativa KDF** | PBKDF2-SHA256 (600k iter) | Compatible FIPS, estándar OWASP 2023+ |
-| **Cifrado** | AES-256-CBC + PKCS#7 | Estándar industria, IV aleatorio por operación |
-| **Autenticación** | HMAC-SHA256 | Verificación de integridad en modo Encrypt-then-MAC |
-| **Sal** | 128 bits (CSPRNG) | Única por bóveda, renovada al cambiar contraseña |
-| **Separación de claves** | HKDF-SHA256 | Claves AES y HMAC siempre independientes |
-| **Associated Data** | vault_id \| entry_id | Previene ataques de manipulación de contexto |
-| **Envelope Encryption** | KEK → DEK → Datos | Cambio rápido de contraseña maestra |
-
-### Protección contra Ataques
-
-- ✅ **Padding Oracle:** Encrypt-then-MAC + verificación antes de descifrar
-- ✅ **Timing attacks:** `hmac.compare_digest()` en tiempo constante
-- ✅ **Rainbow tables:** Sal única por bóveda
-- ✅ **Fuerza bruta:** Argon2id con alto costo computacional
-- ✅ **Manipulación:** HMAC sobre versión + AD + IV + ciphertext
-- ✅ **Replay attacks:** Associated Data por contexto
-
----
-
-## 🏗️ Arquitectura
-
-```
-Contraseña Maestra ─ NFKC ─┐
-Sal aleatoria (128 bits) ──┴─> Argon2id (t=3, m=64MiB, p=4)
-                                     │
-                              Clave Maestra (256 bits, solo RAM)
-                                     │
-                              HKDF-SHA256
-                                     │
-                           ┌─────────┴─────────┐
-                     KEK_aes (256)      KEK_hmac (256)
-                           │
-                    envuelve (AES+HMAC)
-                           │
-                     DEK aleatoria (512 bits)
-                           │
-                    cifra (AES+HMAC)
-                           │
-                   ┌───────┼───────┐
-              Entrada 1  Entrada 2  Entrada N
+```text
+contraseña maestra
+  └─ normalización NFKC + sal aleatoria de 16 bytes
+       └─ Argon2id (por defecto: t=3, m=64 MiB, p=4)
+          o PBKDF2-HMAC-SHA256 (por defecto: 600 000 iteraciones)
+            └─ clave maestra de 32 bytes (256 bits)
+                 └─ HKDF-SHA256: KEK de cifrado + KEK de autenticación
+                      └─ envuelve una DEK aleatoria de 64 bytes
+                           └─ la DEK cifra y autentica las entradas
 ```
 
----
+La DEK se separa en claves independientes para cifrado y autenticación. Para cada objeto, el programa cifra con AES-256-CBC y padding PKCS#7, usando un IV aleatorio de 16 bytes, y calcula un HMAC-SHA256. La verificación del HMAC ocurre **antes** del descifrado (Encrypt-then-MAC); también se autentican la versión del formato y los datos asociados (AD).
 
-## 📂 Estructura del Proyecto
+El AD vincula el envoltorio de la DEK con la cabecera de la bóveda y cada entrada con su `vault_id` y `entry_id`. Así, cambiar esos datos o mover un ciphertext a otra entrada hace fallar la autenticación. La comparación del HMAC usa `compare_digest`.
 
-```
-gestor-seguro/
-├── gestor/                      # Código fuente principal
-│   ├── __init__.py             # Exportaciones públicas
-│   ├── errors.py               # Excepciones personalizadas
-│   ├── kdf.py                  # Derivación de claves (Argon2/PBKDF2)
-│   ├── cipher.py               # Cifrado AES-256-CBC + HMAC-SHA256
-│   ├── storage.py              # Backends de almacenamiento
-│   ├── vault.py                # Gestión de bóveda (envelope encryption)
-│   ├── cli.py                  # Interfaz de línea de comandos
-│   └── gui.py                  # Interfaz gráfica (Tkinter)
-│
-├── tests/                       # Suite de pruebas
-│   ├── conftest.py             # Configuración pytest
-│   ├── test_kdf.py             # Tests de derivación de claves
-│   ├── test_cipher.py          # Tests de cifrado/descifrado
-│   └── test_vault.py           # Tests de bóveda completa
-│
-├── docs/                        # Documentación
-│   ├── GUIA_ESTUDIO.md         # Guía educativa completa
-│   ├── INSTRUCCIONES_GUI.md    # Manual de interfaz gráfica
-│   ├── CUMPLIMIENTO_REQUISITOS.md  # Verificación de requisitos
-│   └── ...
-│
-├── ejemplo.py                   # Demostración del flujo completo
-├── main_gui.py                  # Lanzador de interfaz gráfica
-├── INICIAR_GUI.bat             # Script de inicio para Windows
-├── requirements.txt             # Dependencias del proyecto
-├── README.md                    # Este archivo
-└── .gitignore                   # Archivos ignorados por Git
-```
+### Cambio de contraseña maestra
 
----
+Al cambiar la contraseña, se genera una nueva sal y se deriva una nueva clave maestra/KEK. La aplicación vuelve a envolver la misma DEK y guarda la nueva cabecera; **no vuelve a cifrar todas las entradas**. Por eso el coste del cambio no depende de la cantidad de entradas. Una contraseña incorrecta no permite desenvolver la DEK y la apertura falla.
 
-## 🧪 Pruebas
+### Integridad y versiones de la bóveda
+
+El formato actual es la versión 2 e incluye un HMAC del inventario de entradas, que permite detectar entradas añadidas, eliminadas o alteradas. Las bóvedas versión 1 se migran al abrirlas; como esa versión no autenticaba el inventario completo, no es posible detectar manipulaciones realizadas antes de su primera migración. El HMAC tampoco detecta que un servidor devuelva una copia antigua completa (rollback).
+
+## Requisitos del proyecto académico
+
+| Requisito | Implementación |
+|---|---|
+| Gestor con operaciones sobre contraseñas | Crear, abrir, añadir, consultar, buscar, actualizar y eliminar entradas (`gestor/vault.py`, `gestor/gui.py`). |
+| KDF adaptativas y sal aleatoria | Argon2id o PBKDF2-HMAC-SHA256; sal de 128 bits (`gestor/kdf.py`). |
+| Cifrado AES-256-CBC | Cifrado de DEK envuelta y entradas (`gestor/cipher.py`, `gestor/vault.py`). |
+| Integridad HMAC-SHA256 | Autenticación Encrypt-then-MAC de los objetos e inventario (`gestor/cipher.py`, `gestor/vault.py`). |
+| Almacenamiento de conocimiento cero | El backend local guarda parámetros públicos y datos cifrados; no recibe la contraseña maestra ni el texto plano. |
+| Verificación automatizada | Pruebas para KDF, cifrado, integridad, operaciones y cambios de contraseña (`tests/`). |
+
+## Pruebas
+
+Ejecuta la suite desde la raíz:
 
 ```powershell
-# Ejecutar todas las pruebas
-pytest -v
-
-# Ejecutar pruebas específicas
-pytest tests/test_vault.py -v
-
-# Con cobertura
-pytest --cov=gestor --cov-report=html
+.\.venv\Scripts\python.exe -m pytest -v
 ```
 
----
+Las pruebas cubren, entre otros casos, la derivación de claves y parámetros rechazados; cifrado/descifrado, IV aleatorio y detección de modificaciones; contraseña incorrecta; manipulación o eliminación de entradas; cambio de contraseña maestra; migración de bóvedas antiguas; y que el archivo almacenado no contenga las entradas en texto plano.
 
-## 🎯 Casos de Uso
+Los parámetros reducidos definidos en `tests/conftest.py` se usan solo para acelerar las pruebas. **No son los parámetros predeterminados de la aplicación.**
 
-### Gestión Personal de Contraseñas
-- Almacenamiento local seguro
-- Generación de contraseñas robustas
-- Búsqueda y organización intuitiva
+## Límites conocidos
 
-### Desarrollo de Software Seguro
-- Referencia de implementación criptográfica
-- Estudio de envelope encryption
-- Ejemplo de arquitectura de conocimiento cero
+- El proyecto guarda bóvedas en un archivo local. La abstracción de almacenamiento permite implementar un backend remoto, pero no hay sincronización ni servidor incluidos.
+- El HMAC de inventario no evita la restauración de una copia antigua completa de la bóveda.
+- Python no garantiza el borrado seguro de claves inmutables de la memoria.
+- Algunos metadatos, como el número y tamaño aproximado de las entradas, pueden ser visibles.
+- AES-CBC con HMAC se utiliza para cumplir la especificación académica; un diseño nuevo podría optar por un cifrado autenticado (AEAD).
 
-### Educación en Criptografía
-- Código documentado y comentado
-- Guías paso a paso
-- Ejemplos prácticos de conceptos teóricos
+## Repositorio y entrega
 
----
+Repositorio remoto: **añadir aquí el enlace activo de GitHub o GitLab**.
 
-## ⚠️ Limitaciones
+El README documenta instalación, ejecución y pruebas. No sustituye el informe técnico PDF ni la presentación solicitados para la entrega académica; esos archivos deben incluirse por separado en el paquete final.
 
-### Para Producción
-- **Memoria:** Python no puede borrar claves de RAM de forma garantizada
-- **Rollback:** Servidor malicioso podría devolver versión antigua
-- **Metadatos:** Número de entradas y tamaños son visibles
-- **Recomendación:** Para uso profesional, considera Bitwarden, 1Password, o KeePassXC
+## Referencias técnicas
 
-### Diseño Académico
-Este proyecto implementa criptografía moderna según especificaciones académicas. Para uso en producción, considera:
-- Usar AEAD (AES-GCM o ChaCha20-Poly1305) en lugar de AES-CBC+HMAC
-- Implementar sincronización multi-dispositivo
-- Añadir 2FA y recuperación de cuenta
-- Auditoría de seguridad profesional
-
----
-
-## 🤝 Contribuciones
-
-Las contribuciones son bienvenidas. Por favor:
-
-1. Fork el proyecto
-2. Crea una rama para tu feature (`git checkout -b feature/AmazingFeature`)
-3. Commit tus cambios (`git commit -m 'Add AmazingFeature'`)
-4. Push a la rama (`git push origin feature/AmazingFeature`)
-5. Abre un Pull Request
-
----
-
-## 📄 Licencia
-
-Este proyecto está bajo la Licencia MIT. Ver archivo [LICENSE](LICENSE) para más detalles.
-
----
-
-## 🙏 Reconocimientos
-
-- **Argon2:** Password Hashing Competition winner
-- **Cryptography.io:** Biblioteca criptográfica robusta
-- **OWASP:** Guías de seguridad y buenas prácticas
-- **NIST:** Estándares de criptografía (SP 800-132, SP 800-63B)
-
----
-
-## 📞 Contacto
-
-Para preguntas, sugerencias o reportes de seguridad, abre un issue en GitHub.
-
----
-
-**⭐ Si te resultó útil este proyecto, considera darle una estrella en GitHub!**
+- Argon2: [RFC 9106](https://www.rfc-editor.org/rfc/rfc9106)
+- PBKDF2: [RFC 8018](https://www.rfc-editor.org/rfc/rfc8018)
+- HKDF: [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869)
+- HMAC: [RFC 2104](https://www.rfc-editor.org/rfc/rfc2104)
+- AES: [NIST FIPS 197](https://csrc.nist.gov/pubs/fips/197/final)
+- Modo CBC: [NIST SP 800-38A](https://csrc.nist.gov/pubs/sp/800/38/a/final)
+- Licencia: [LICENSE](LICENSE)

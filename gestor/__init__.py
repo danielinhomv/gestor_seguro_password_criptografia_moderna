@@ -2,7 +2,7 @@
 
 from .cipher import decrypt, encrypt
 from .errors import (EntryNotFoundError, GestorError, IntegrityError, InvalidPasswordError,
-                     VaultFormatError, WeakParametersError)
+                     VaultFormatError, WeakMasterPasswordError, WeakParametersError)
 from .kdf import KdfParams, derive_master_key, derive_subkeys, generate_salt
 from .storage import FileStorage, MemoryStorage, StorageBackend
 from .vault import Vault
@@ -11,5 +11,5 @@ __all__ = [
     "Vault", "KdfParams", "FileStorage", "MemoryStorage", "StorageBackend",
     "generate_salt", "derive_master_key", "derive_subkeys", "encrypt", "decrypt",
     "GestorError", "IntegrityError", "InvalidPasswordError", "VaultFormatError",
-    "WeakParametersError", "EntryNotFoundError",
+    "WeakParametersError", "WeakMasterPasswordError", "EntryNotFoundError",
 ]

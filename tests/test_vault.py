@@ -4,9 +4,11 @@ import json
 import pytest
 from conftest import FAST_ARGON2, FAST_PBKDF2
 
-from gestor import FileStorage, MemoryStorage, Vault
+from gestor import (FileStorage, MemoryStorage, Vault, derive_master_key,
+                    derive_subkeys, encrypt)
 from gestor.errors import (EntryNotFoundError, IntegrityError, InvalidPasswordError,
-                           WeakParametersError)
+                           VaultFormatError, WeakMasterPasswordError, WeakParametersError)
+from gestor.vault import KEK_PURPOSE, VAULT_VERSION, _header_ad
 
 MASTER = "Mi-Contraseña-Maestra-Larga-2026"
 SECRET = "S3cr3t0-De-Gmail!#"
@@ -40,7 +42,9 @@ def test_conocimiento_cero_nada_en_claro_en_disco(tmp_path):
     for leak in (MASTER, SECRET, "banco-secreto", "usuario_privado", "nota"):
         assert leak.encode() not in raw
     doc = json.loads(raw)
-    assert set(doc) == {"format", "version", "vault_id", "kdf", "wrapped_key", "entries"}
+    assert set(doc) == {
+        "format", "version", "vault_id", "kdf", "wrapped_key", "entries", "entries_mac"
+    }
     assert "hash" not in json.dumps(doc["kdf"])  # no se guarda hash de la contraseña
 
 
@@ -49,6 +53,37 @@ def test_password_maestra_incorrecta():
     _new_vault(storage).lock()
     with pytest.raises(InvalidPasswordError):
         Vault.open(storage, MASTER + "x")
+
+
+def test_crear_boveda_exige_minimo_de_ocho_caracteres():
+    with pytest.raises(WeakMasterPasswordError):
+        Vault.create(
+            MemoryStorage(),
+            "1234567",
+            kdf_algorithm="argon2id",
+            **FAST_ARGON2,
+        )
+
+    storage = MemoryStorage()
+    Vault.create(
+        storage,
+        "12345678",
+        kdf_algorithm="argon2id",
+        **FAST_ARGON2,
+    )
+    assert Vault.open(storage, "12345678").locked is False
+
+
+def test_cambiar_contrasena_maestra_corta_no_modifica_boveda():
+    storage = MemoryStorage()
+    vault = _new_vault(storage)
+    original = storage.read()
+
+    with pytest.raises(WeakMasterPasswordError):
+        vault.change_master_password("1234567")
+
+    assert storage.read() == original
+    assert Vault.open(storage, MASTER).locked is False
 
 
 def test_manipular_parametros_kdf_impide_abrir():
@@ -81,9 +116,20 @@ def test_entrada_manipulada_detectada():
     doc["entries"][entry_id] = base64.b64encode(blob).decode()
     storage.write(json.dumps(doc).encode())
 
-    v2 = Vault.open(storage, MASTER)
     with pytest.raises(IntegrityError):
-        v2.get_entry(entry_id)
+        Vault.open(storage, MASTER)
+
+
+def test_entrada_eliminada_del_inventario_detectada():
+    storage = MemoryStorage()
+    vault = _new_vault(storage)
+    entry_id = vault.add_entry("a.com", "u", SECRET)
+    doc = json.loads(storage.read())
+    del doc["entries"][entry_id]
+    storage.write(json.dumps(doc).encode())
+
+    with pytest.raises(IntegrityError):
+        Vault.open(storage, MASTER)
 
 
 def test_intercambiar_ciphertexts_entre_entradas_detectado():
@@ -95,10 +141,57 @@ def test_intercambiar_ciphertexts_entre_entradas_detectado():
     doc["entries"][id_a], doc["entries"][id_b] = doc["entries"][id_b], doc["entries"][id_a]
     storage.write(json.dumps(doc).encode())
 
-    v2 = Vault.open(storage, MASTER)
-    for entry_id in (id_a, id_b):
-        with pytest.raises(IntegrityError):
-            v2.get_entry(entry_id)
+    with pytest.raises(IntegrityError):
+        Vault.open(storage, MASTER)
+
+
+def test_boveda_v1_se_migra_a_v2_al_abrirla():
+    storage = MemoryStorage()
+    vault = _new_vault(storage)
+    entry_id = vault.add_entry("a.com", "u", SECRET)
+    assert vault._enc_key is not None
+    assert vault._mac_key is not None
+    dek = vault._enc_key + vault._mac_key
+    kek_enc, kek_mac = derive_subkeys(derive_master_key(MASTER, vault._params), KEK_PURPOSE)
+    wrapped_v1 = encrypt(
+        kek_enc,
+        kek_mac,
+        dek,
+        _header_ad(vault._vault_id, vault._params, version=1),
+    )
+    legacy_doc = json.loads(storage.read())
+    legacy_doc["version"] = 1
+    legacy_doc["wrapped_key"] = base64.b64encode(wrapped_v1).decode("ascii")
+    legacy_doc.pop("entries_mac")
+    storage.write(json.dumps(legacy_doc).encode())
+    vault.lock()
+
+    with Vault.open(storage, MASTER) as migrated:
+        assert migrated.get_entry(entry_id)["password"] == SECRET
+
+    upgraded_doc = json.loads(storage.read())
+    assert upgraded_doc["version"] == VAULT_VERSION
+    assert "entries_mac" in upgraded_doc
+
+
+def test_open_rechaza_raiz_json_que_no_es_objeto():
+    storage = MemoryStorage()
+    storage.write(b"[]")
+
+    with pytest.raises(VaultFormatError):
+        Vault.open(storage, MASTER)
+
+
+@pytest.mark.parametrize("entries", [[], {"entry-id": 123}])
+def test_open_rechaza_inventario_con_formato_invalido(entries):
+    storage = MemoryStorage()
+    _new_vault(storage)
+    doc = json.loads(storage.read())
+    doc["entries"] = entries
+    storage.write(json.dumps(doc).encode())
+
+    with pytest.raises(VaultFormatError):
+        Vault.open(storage, MASTER)
 
 
 def test_cambio_de_password_maestra():

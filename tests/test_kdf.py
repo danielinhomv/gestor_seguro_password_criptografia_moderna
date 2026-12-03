@@ -1,11 +1,12 @@
 import hashlib
+from unittest import mock
 
 import pytest
 from conftest import FAST_ARGON2, FAST_PBKDF2
 
-from gestor.errors import WeakParametersError
-from gestor.kdf import (ARGON2ID, PBKDF2_SHA256, SALT_LEN, KdfParams, derive_master_key,
-                        derive_subkeys, generate_salt)
+from gestor.errors import VaultFormatError, WeakParametersError
+from gestor.kdf import (ARGON2ID, MAX_ARGON2, MAX_PBKDF2_ITERATIONS, PBKDF2_SHA256,
+                        SALT_LEN, KdfParams, derive_master_key, derive_subkeys, generate_salt)
 
 
 def test_salt_es_aleatoria_y_de_128_bits():
@@ -58,6 +59,32 @@ def test_params_roundtrip_y_rechazo_de_parametros_debiles():
         KdfParams.from_dict(weak)
     with pytest.raises(WeakParametersError):
         KdfParams.new(PBKDF2_SHA256, iterations=1000)
+
+    with pytest.raises(VaultFormatError):
+        KdfParams.from_dict(p.to_dict() | {"time_cost": "1"})
+
+
+@pytest.mark.parametrize(
+    "algorithm,field,value",
+    [
+        (ARGON2ID, "time_cost", MAX_ARGON2["time_cost"] + 1),
+        (ARGON2ID, "memory_cost", MAX_ARGON2["memory_cost"] + 1),
+        (ARGON2ID, "parallelism", MAX_ARGON2["parallelism"] + 1),
+        (PBKDF2_SHA256, "iterations", MAX_PBKDF2_ITERATIONS + 1),
+    ],
+)
+def test_parametros_excesivos_rechazados_antes_de_derivar(algorithm, field, value):
+    values = FAST_ARGON2.copy() if algorithm == ARGON2ID else FAST_PBKDF2.copy()
+    values[field] = value
+    params = KdfParams(algorithm=algorithm, salt=b"s" * SALT_LEN, **values)
+
+    with mock.patch("gestor.kdf.hash_secret_raw") as argon2, \
+            mock.patch("gestor.kdf.hashlib.pbkdf2_hmac") as pbkdf2:
+        with pytest.raises(WeakParametersError):
+            derive_master_key("contraseña", params)
+
+    argon2.assert_not_called()
+    pbkdf2.assert_not_called()
 
 
 def test_password_vacia_rechazada():

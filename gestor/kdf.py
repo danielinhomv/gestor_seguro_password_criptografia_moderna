@@ -35,6 +35,9 @@ DEFAULT_PBKDF2_ITERATIONS = 600_000
 # Mínimos aceptados al abrir una bóveda (defensa ante parámetros degradados).
 MIN_ARGON2 = {"time_cost": 1, "memory_cost": 8 * 1024, "parallelism": 1}
 MIN_PBKDF2_ITERATIONS = 100_000
+# Máximos para evitar costos desproporcionados al abrir una bóveda modificada.
+MAX_ARGON2 = {"time_cost": 6, "memory_cost": 128 * 1024, "parallelism": 8}  # memory en KiB
+MAX_PBKDF2_ITERATIONS = 1_200_000
 
 HKDF_INFO_PREFIX = b"gestor-seguro/v1/"
 
@@ -65,15 +68,27 @@ class KdfParams:
         return params
 
     def validate(self) -> None:
+        if not isinstance(self.salt, bytes):
+            raise WeakParametersError("La sal debe ser bytes")
         if len(self.salt) < SALT_LEN:
             raise WeakParametersError("Sal demasiado corta")
         if self.algorithm == ARGON2ID:
             for name, minimum in MIN_ARGON2.items():
-                if getattr(self, name) < minimum:
+                value = getattr(self, name)
+                if type(value) is not int:
+                    raise WeakParametersError(f"Argon2id: {name} debe ser entero")
+                if value < minimum:
                     raise WeakParametersError(f"Argon2id: {name} < {minimum}")
+                maximum = MAX_ARGON2[name]
+                if value > maximum:
+                    raise WeakParametersError(f"Argon2id: {name} > {maximum}")
         elif self.algorithm == PBKDF2_SHA256:
+            if type(self.iterations) is not int:
+                raise WeakParametersError("PBKDF2: iteraciones deben ser un entero")
             if self.iterations < MIN_PBKDF2_ITERATIONS:
                 raise WeakParametersError(f"PBKDF2: iteraciones < {MIN_PBKDF2_ITERATIONS}")
+            if self.iterations > MAX_PBKDF2_ITERATIONS:
+                raise WeakParametersError(f"PBKDF2: iteraciones > {MAX_PBKDF2_ITERATIONS}")
         else:
             raise WeakParametersError(f"Algoritmo KDF no soportado: {self.algorithm!r}")
 
@@ -93,7 +108,9 @@ class KdfParams:
                       "salt": base64.b64decode(d["salt"], validate=True)}
             for name in ("time_cost", "memory_cost", "parallelism", "iterations"):
                 if name in d:
-                    kwargs[name] = int(d[name])
+                    if type(d[name]) is not int:
+                        raise TypeError(f"{name} debe ser entero")
+                    kwargs[name] = d[name]
         except (KeyError, TypeError, ValueError) as exc:
             raise VaultFormatError("Parámetros KDF inválidos") from exc
         params = cls(**kwargs)

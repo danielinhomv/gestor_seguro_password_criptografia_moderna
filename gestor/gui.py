@@ -20,7 +20,7 @@ from typing import Optional
 
 from .errors import GestorError, InvalidPasswordError
 from .storage import FileStorage
-from .vault import Vault
+from .vault import MIN_MASTER_PASSWORD_LENGTH, Vault
 
 
 class LoginWindow:
@@ -126,10 +126,10 @@ class LoginWindow:
     def create_vault(self):
         """Crear nueva bóveda."""
         password = self.password.get()
-        if len(password) < 8:
+        if len(password) < MIN_MASTER_PASSWORD_LENGTH:
             messagebox.showerror(
                 "Error",
-                "La contraseña maestra debe tener al menos 8 caracteres."
+                f"La contraseña maestra debe tener al menos {MIN_MASTER_PASSWORD_LENGTH} caracteres."
             )
             return
 
@@ -353,10 +353,11 @@ class MainWindow:
             frame.pack(fill=tk.BOTH, expand=True)
 
             # Campos
+            password = entry["password"]
             fields = [
                 ("🌐 Sitio:", entry["site"]),
                 ("👤 Usuario:", entry["username"]),
-                ("🔑 Contraseña:", entry["password"]),
+                ("🔑 Contraseña:", password),
                 ("📝 Notas:", entry.get("notes", "")),
             ]
 
@@ -377,12 +378,10 @@ class MainWindow:
                     show_var = tk.BooleanVar(value=False)
                     
                     def toggle_password():
-                        if show_var.get():
-                            pass_var.set(value)
-                            toggle_btn.config(text="🙈")
-                        else:
-                            pass_var.set("●" * len(value))
-                            toggle_btn.config(text="👁️")
+                        visible = not show_var.get()
+                        show_var.set(visible)
+                        pass_var.set(password if visible else "●" * len(password))
+                        toggle_btn.config(text="🙈" if visible else "👁️")
                     
                     toggle_btn = ttk.Button(pass_frame, text="👁️", width=3, command=toggle_password)
                     toggle_btn.pack(side=tk.LEFT, padx=(0, 5))
@@ -391,7 +390,7 @@ class MainWindow:
                         pass_frame,
                         text="📋",
                         width=3,
-                        command=lambda: self.copy_to_clipboard(value, "Contraseña")
+                        command=lambda secret=password: self.copy_to_clipboard(secret, "Contraseña")
                     ).pack(side=tk.LEFT)
                 else:
                     text = tk.Text(frame, height=1 if i < 3 else 3, width=35, wrap=tk.WORD)
@@ -599,8 +598,11 @@ class MainWindow:
             new_pass = new_pass_var.get()
             confirm = confirm_var.get()
 
-            if len(new_pass) < 8:
-                messagebox.showerror("Error", "La contraseña debe tener al menos 8 caracteres.")
+            if len(new_pass) < MIN_MASTER_PASSWORD_LENGTH:
+                messagebox.showerror(
+                    "Error",
+                    f"La contraseña debe tener al menos {MIN_MASTER_PASSWORD_LENGTH} caracteres."
+                )
                 return
 
             if new_pass != confirm:

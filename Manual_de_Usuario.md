@@ -2,25 +2,30 @@
 
 ## 🚀 Cómo Ejecutar
 
-### 1. Instalar dependencias (si aún no lo hiciste)
+### 1. Preparar el entorno (solo la primera vez)
 
 ```powershell
-# Activar entorno virtual
-.\.venv\Scripts\activate
+# Crear un entorno virtual
+python -m venv .venv
 
-# Instalar nueva dependencia (pyperclip para copiar al portapapeles)
-pip install -r requirements.txt
+# Instalar las dependencias del proyecto
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
+
+Si el entorno virtual del grupo tiene otro nombre, como `.venv-local`, reemplaza `.venv` por ese
+nombre en los comandos.
 
 ### 2. Ejecutar la interfaz gráfica
 
 ```powershell
-# Opción 1: Archivo lanzador
-python main_gui.py
+# Opción 1: Ejecutar el archivo principal
+.\.venv\Scripts\python.exe main_gui.py
 
 # Opción 2: Módulo directo
-python -m gestor.gui
+.\.venv\Scripts\python.exe -m gestor.gui
 ```
+
+También puedes iniciar `INICIAR_GUI.bat` después de crear el entorno `.venv`.
 
 ---
 
@@ -30,7 +35,7 @@ python -m gestor.gui
 
 - **Crear bóveda nueva:** Primera vez o crear nueva bóveda
 - **Abrir bóveda existente:** Desbloquear con contraseña maestra
-- **Seleccionar archivo:** Puedes cambiar la ubicación de `vault.json`
+- **Ruta del archivo:** Puedes indicar o cambiar la ubicación de `vault.json`
 
 ### 🗄️ Ventana Principal
 
@@ -42,7 +47,7 @@ python -m gestor.gui
 
 #### **Funciones Especiales**
 - 🔍 **Búsqueda en tiempo real:** Filtra mientras escribes
-- 📋 **Copiar al portapapeles:** Un clic para copiar contraseñas
+- 📋 **Copiar al portapapeles:** Desde el botón 📋 junto a la contraseña en la ventana de detalles
 - 👁️/🙈 **Mostrar/Ocultar:** Toggle para revelar contraseñas
 - 🔑 **Cambiar contraseña maestra:** Sin re-cifrar todas las entradas
 
@@ -90,13 +95,16 @@ python -m gestor.gui
 ├────────────────────────────────────────────────────────────┤
 │ 🌐 Sitio      │ 👤 Usuario    │ ⚡ Acciones               │
 ├────────────────────────────────────────────────────────────┤
-│ github.com    │ gladys        │ 👁️ Ver  📋 Copiar  ✏️ Editar │
-│ gmail.com     │ user@mail.com │ 👁️ Ver  📋 Copiar  ✏️ Editar │
-│ facebook.com  │ miuser        │ 👁️ Ver  📋 Copiar  ✏️ Editar │
+│ github.com    │ gladys        │ 👁️ Ver  📋 Copiar  ✏️ Editar  🗑️ Eliminar │
+│ gmail.com     │ user@mail.com │ 👁️ Ver  📋 Copiar  ✏️ Editar  🗑️ Eliminar │
+│ facebook.com  │ miuser        │ 👁️ Ver  📋 Copiar  ✏️ Editar  🗑️ Eliminar │
 └────────────────────────────────────────────────────────────┘
 │ Total: 3 contraseña(s)                                     │
 └────────────────────────────────────────────────────────────┘
 ```
+
+La columna **Acciones** muestra etiquetas informativas, no botones individuales. Para abrir los
+detalles y sus botones, haz doble clic en la fila de la entrada.
 
 ### **Paso 3: Añadir Contraseña**
 
@@ -144,20 +152,20 @@ python -m gestor.gui
 
 ### **Primera Vez (Crear Bóveda)**
 
-1. Ejecutar `python main_gui.py`
+1. Ejecutar `.\.venv\Scripts\python.exe main_gui.py` o iniciar `INICIAR_GUI.bat`
 2. Ingresar contraseña maestra (mínimo 8 caracteres)
 3. Clic en **✨ Crear Nueva**
 4. ¡Listo! Ya puedes añadir contraseñas
 
 ### **Uso Diario**
 
-1. Ejecutar `python main_gui.py`
+1. Ejecutar `.\.venv\Scripts\python.exe main_gui.py` o iniciar `INICIAR_GUI.bat`
 2. Ingresar contraseña maestra
 3. Clic en **🔓 Abrir Bóveda**
-4. Buscar la contraseña que necesitas
-5. Doble clic para ver detalles
-6. Clic en **📋** para copiar al portapapeles
-7. Pegar donde la necesites (Ctrl+V)
+4. Busca el sitio o usuario en el campo de búsqueda
+5. Haz doble clic en la entrada para abrir sus detalles
+6. Usa **👁️** para mostrar u ocultar la contraseña, o **📋** para copiarla
+7. Pega donde la necesites (Ctrl+V)
 
 ### **Añadir Nueva Contraseña**
 
@@ -190,7 +198,7 @@ python -m gestor.gui
 | Abrir bóveda (login) | `Enter` |
 | Buscar | Click en campo búsqueda |
 | Ver detalles | Doble clic en entrada |
-| Cerrar ventana de detalles | `Escape` |
+| Cerrar ventana de detalles | Botón **Cerrar** |
 
 ---
 
@@ -199,17 +207,19 @@ python -m gestor.gui
 ### ✅ **Características de Seguridad**
 
 - **Contraseñas ocultas por defecto:** Mostradas como `●●●●●●`
-- **Toggle show/hide:** Botón 👁️/🙈 para revelar temporalmente
+- **Mostrar/ocultar:** El botón 👁️/🙈 alterna entre ambos estados; la contraseña queda visible hasta volver a ocultarla o cerrar los detalles
 - **Confirmación de borrado:** Evita eliminaciones accidentales
 - **Bloqueo al cerrar:** La bóveda se bloquea automáticamente
-- **Clipboard timeout:** El mensaje de copiado desaparece en 3 segundos
+- **Aviso temporal:** El mensaje de copiado desaparece en 3 segundos; esto no borra la contraseña
+  del portapapeles. El contenido permanece hasta que se reemplace o se borre manualmente.
 
 ### ⚠️ **Buenas Prácticas**
 
 - No dejes la aplicación abierta sin supervisión
 - Cierra la bóveda cuando termines (`🔒 Cerrar Bóveda`)
 - No tomes capturas de pantalla con contraseñas visibles
-- Limpia el portapapeles después de pegar la contraseña
+- Después de pegar la contraseña, borra el portapapeles manualmente o reemplázalo copiando un texto
+  no sensible; el temporizador solo oculta el aviso de la aplicación.
 
 ---
 
@@ -225,7 +235,7 @@ python -m gestor.gui
 ### **Error: "No module named 'pyperclip'"**
 
 ```powershell
-pip install pyperclip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 ### **Problema: La ventana no aparece centrada**
@@ -266,27 +276,11 @@ self.vault_path = tk.StringVar(value="mi_boveda.json")  # Cambiar nombre
 Edita `gestor/gui.py`, función `generate_password()`:
 
 ```python
-pwd = "".join(secrets.choice(alphabet) for _ in range(20))  # Cambiar 20
+pwd = "".join(secrets.choice(alphabet) for _ in range(20))  # El generador usa longitud 20
 ```
 
----
-
-## 🆚 CLI vs GUI
-
-| Característica | CLI | GUI |
-|----------------|-----|-----|
-| Facilidad de uso | ⭐⭐⭐ | ⭐⭐⭐⭐⭐ |
-| Velocidad | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ |
-| Búsqueda visual | ❌ | ✅ |
-| Copiar al portapapeles | Manual | Un clic |
-| Scripts/Automatización | ✅ | ❌ |
-| Mostrar/ocultar contraseñas | ❌ | ✅ |
-| Para principiantes | ❌ | ✅ |
-| Para usuarios avanzados | ✅ | ✅ |
-
-**Recomendación:** 
-- **GUI** para uso diario interactivo
-- **CLI** para scripts, automatización o servidores sin interfaz gráfica
+El generador actual crea contraseñas de 20 caracteres; este ejemplo no implica que la longitud se
+configure desde la interfaz.
 
 ---
 
@@ -294,7 +288,7 @@ pwd = "".join(secrets.choice(alphabet) for _ in range(20))  # Cambiar 20
 
 1. **Prueba la interfaz:**
    ```powershell
-   python main_gui.py
+   .\.venv\Scripts\python.exe main_gui.py
    ```
 
 2. **Añade algunas contraseñas de prueba**
@@ -305,17 +299,21 @@ pwd = "".join(secrets.choice(alphabet) for _ in range(20))  # Cambiar 20
    - Editar
    - Cambiar contraseña maestra
 
-4. **Lee la guía de estudio** (`GUIA_ESTUDIO.md`) para entender cómo funciona internamente
+4. **Lee el README** (`README.md`), en especial «Modelo criptográfico», para entender cómo funciona internamente
 
 ---
 
 ## 💡 Tips Útiles
 
-- **Backup:** Copia `vault.json` regularmente
-- **Contraseña maestra fuerte:** Usa al menos 12 caracteres
+- **Backup:** Copia `vault.json` regularmente y guarda la copia en un lugar seguro.
+- **Contraseña maestra:** La aplicación exige un mínimo de 8 caracteres al crearla o cambiarla. Para mayor seguridad, elige una frase larga y única que no uses en otros servicios.
 - **Genera contraseñas:** Usa el botón 🎲 para contraseñas seguras
 - **Notas útiles:** Guarda tokens 2FA, respuestas secretas, etc.
 - **Búsqueda rápida:** Escribe mientras estás en la ventana principal
+
+La aplicación guarda las bóvedas nuevas en formato versión 2. Al abrir una bóveda antigua de versión
+1, la actualiza automáticamente a versión 2. Conserva una copia de respaldo antes de actualizar la
+aplicación y no compartas el archivo de bóveda sin protegerlo.
 
 ---
 
@@ -323,4 +321,4 @@ pwd = "".join(secrets.choice(alphabet) for _ in range(20))  # Cambiar 20
 
 Ahora puedes gestionar tus contraseñas de forma visual, segura y cómoda.
 
-**¿Preguntas o problemas?** Revisa la `GUIA_ESTUDIO.md` para entender cómo funciona todo internamente.
+**¿Preguntas o problemas?** Revisa «Modelo criptográfico» en `README.md` para entender cómo funciona internamente.

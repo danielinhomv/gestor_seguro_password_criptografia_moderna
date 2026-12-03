@@ -22,7 +22,11 @@ class VaultFormatError(GestorError):
 
 
 class WeakParametersError(GestorError):
-    """Parámetros de KDF por debajo del mínimo de seguridad aceptado."""
+    """Parámetros de KDF fuera del rango de seguridad aceptado."""
+
+
+class WeakMasterPasswordError(GestorError):
+    """La contraseña maestra es más corta que el mínimo requerido."""
 
 
 class EntryNotFoundError(GestorError, KeyError):
